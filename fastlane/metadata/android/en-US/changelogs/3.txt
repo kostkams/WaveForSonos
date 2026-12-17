@@ -1,0 +1,4 @@
+• Kids videos (e.g. fairy tales) play again: fixes the "Could not get any stream" error
+• Updated YouTube integration (NewPipeExtractor 0.27.1)
+• Clear message when YouTube changed something and an app update is needed
+• Sonos speakers are found more reliably, even when the Wi-Fi blocks discovery

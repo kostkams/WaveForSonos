@@ -1,0 +1,4 @@
+• Kinder-Videos (z. B. Märchen) laufen wieder: Fehler „Could not get any stream“ behoben
+• YouTube-Anbindung aktualisiert (NewPipeExtractor 0.27.1)
+• Verständliche Meldung, wenn YouTube etwas geändert hat und ein App-Update nötig ist
+• Sonos-Lautsprecher werden zuverlässiger gefunden, auch wenn das WLAN die Suche blockiert
