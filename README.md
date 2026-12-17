@@ -66,8 +66,8 @@ The phone has to stay on the same Wi-Fi as the speakers while music is playing. 
 
 | Source | Notes |
 |---|---|
-| **F-Droid** (own repository) | In the F-Droid app (or Neo Store / Droid-ify): *Settings → Repositories → +* and add `https://kostkams.github.io/WaveForSonos/repo?fingerprint=d8c5c5be6b6a6ffaf70427fe3e95e105518b10b8c3fd14625ef401ecdc42de83` – or open [kostkams.github.io/WaveForSonos](https://kostkams.github.io/WaveForSonos/) on your phone and tap *Add to F-Droid*. |
-| **GitHub Releases** | Download `wave-for-sonos-<version>.apk` from [Releases](../../releases) and verify it against the `.sha256` file. |
+| **F-Droid** (own repository) | In the F-Droid app (or Neo Store / Droid-ify): *Settings → Repositories → +* and add `https://kostkams.github.io/WaveForSonos/repo?fingerprint=d8c5c5be6b6a6ffaf70427fe3e95e105518b10b8c3fd14625ef401ecdc42de83` – or open [kostkams.github.io/WaveForSonos](https://kostkams.github.io/WaveForSonos/) on your phone and tap *Add to F-Droid*. Small APK for 64-bit ARM phones (arm64); for other devices use the universal APK from GitHub. |
+| **GitHub Releases** | Universal APK for all CPU types: download `wave-for-sonos-<version>.apk` from [Releases](../../releases) and verify it against the `.sha256` file. |
 | **Obtainium** | [Add to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/kostkams/WaveForSonos) – or add `https://github.com/kostkams/WaveForSonos` as a new app. Obtainium checks the GitHub releases for updates. |
 
 Requirements: Android 7.0 or newer and Sonos speakers on the same Wi-Fi network (S2 and S1 speakers that speak UPnP).
@@ -140,7 +140,7 @@ fdroid/metadata/              F-Droid app metadata for the self-hosted repositor
 2. Add release notes as `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` (and `de-DE`).
 3. Commit, then tag and push: `git tag v1.0.1 && git push origin v1.0.1`.
 
-The [Android build](.github/workflows/android.yml) workflow checks the code, builds the signed universal APK, publishes the GitHub release with a SHA-256 checksum and updates the F-Droid repository on GitHub Pages. Every push to `main` produces a test APK (arm64) as a workflow artifact.
+The [Android build](.github/workflows/android.yml) workflow checks the code, builds the signed universal APK, publishes the GitHub release with a SHA-256 checksum and updates the F-Droid repository on GitHub Pages. The F-Droid repository gets its own, much smaller APK (arm64 only, compressed native libraries), which is not attached to the GitHub release. Every push to `main` produces a test APK (arm64) as a workflow artifact.
 
 ## Contributing
 
@@ -178,7 +178,7 @@ It uses [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor) (GPL
 - Material-3-Design in Hell und Dunkel, fünf Farbschemata, Deutsch und Englisch
 - Kein Konto, keine Werbung, kein Tracking
 
-**Installation:** über das eigene F-Droid-Repository (`https://kostkams.github.io/WaveForSonos/repo`, in der F-Droid-App unter *Einstellungen → Paketquellen* hinzufügen), als APK aus den [Releases](../../releases) oder mit automatischen Updates über [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/kostkams/WaveForSonos). Handy und Lautsprecher müssen im selben WLAN sein.
+**Installation:** über das eigene F-Droid-Repository (`https://kostkams.github.io/WaveForSonos/repo`, in der F-Droid-App unter *Einstellungen → Paketquellen* hinzufügen; kleine APK nur für 64-Bit-ARM-Handys), als universelle APK aus den [Releases](../../releases) oder mit automatischen Updates über [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/kostkams/WaveForSonos). Handy und Lautsprecher müssen im selben WLAN sein.
 
 Die App wurde mit umfangreicher Hilfe eines KI-Programmierassistenten (Claude von Anthropic) entwickelt.
 

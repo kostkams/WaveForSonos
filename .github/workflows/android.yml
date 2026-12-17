@@ -1,6 +1,7 @@
 # Builds Wave for Sonos.
 #  - push to main / pull request: checks + test APK (arm64 only, debug-signed) as workflow artifact
-#  - tag "v<version>" (e.g. v1.0.1): checks + signed universal APK + GitHub release
+#  - tag "v<version>" (e.g. v1.0.1): checks + signed universal APK + GitHub release,
+#    plus a small arm64-only APK that goes into the F-Droid repository only
 #
 # Release signing needs these repository secrets (Settings → Secrets and variables → Actions):
 #   KEYSTORE_BASE64    base64 of credentials/release.keystore
@@ -137,6 +138,29 @@ jobs:
             exit 1
           fi
 
+      # arm64 only with compressed native libraries: about a quarter of the universal APK's size.
+      # Not part of the GitHub release, only handed to the fdroid-repo job.
+      - name: Build F-Droid APK (arm64)
+        if: env.IS_RELEASE == 'true'
+        run: |
+          (cd android && ./gradlew :app:assembleRelease --no-daemon \
+            -PreactNativeArchitectures=arm64-v8a -Pexpo.useLegacyPackaging=true)
+          APK="dist-fdroid/wave-for-sonos-${{ steps.version.outputs.name }}-arm64-v8a.apk"
+          mkdir -p dist-fdroid
+          cp android/app/build/outputs/apk/release/app-release.apk "$APK"
+          ls -l "$APK"
+          ABIS="$(unzip -Z1 "$APK" | grep '^lib/' | cut -d/ -f2 | sort -u)"
+          if [ "$ABIS" != "arm64-v8a" ]; then
+            echo "::error::F-Droid APK should contain arm64-v8a only, found: $ABIS"
+            exit 1
+          fi
+          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
+          CERTS="$("$APKSIGNER" verify --print-certs "$APK")"
+          if ! echo "$CERTS" | grep -q "CN=Wave for Sonos"; then
+            echo "::error::F-Droid APK is not signed with the release key"
+            exit 1
+          fi
+
       - name: Remove signing key
         if: always()
         run: rm -rf credentials
@@ -146,6 +170,14 @@ jobs:
           name: ${{ steps.apk.outputs.name }}
           path: dist/
           retention-days: ${{ env.IS_RELEASE == 'true' && 90 || 14 }}
+
+      - uses: actions/upload-artifact@v4
+        if: env.IS_RELEASE == 'true'
+        with:
+          name: fdroid-apk
+          path: dist-fdroid/
+          if-no-files-found: error
+          retention-days: 90
 
       - name: Publish GitHub release
         if: env.IS_RELEASE == 'true'
@@ -173,7 +205,8 @@ jobs:
             --verify-tag
 
   # Self-hosted F-Droid repository on GitHub Pages: https://kostkams.github.io/WaveForSonos/repo
-  # Rebuilt from the last GitHub releases on every release tag.
+  # Rebuilt on every release tag: the new version as arm64-only APK, the two versions before it as
+  # universal APKs from the GitHub releases (devices without arm64 are offered those).
   # Needs secrets FDROID_KEYSTORE_BASE64 + FDROID_KEYSTORE_PASS and Pages source "GitHub Actions".
   fdroid-repo:
     name: F-Droid repository
@@ -207,6 +240,11 @@ jobs:
 
       - name: Install fdroidserver
         run: pip install --quiet fdroidserver
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: fdroid-apk
+          path: site/fdroid/repo
 
       - name: Prepare repository
         env:
@@ -243,8 +281,9 @@ jobs:
           cp -r "$GITHUB_WORKSPACE/fastlane/metadata/android/." "metadata/$APP_ID/"
           mkdir -p repo/icons
           cp "$GITHUB_WORKSPACE/fastlane/metadata/android/en-US/images/icon.png" repo/icons/icon.png
-          # APKs of the last three releases
+          # Older versions; the current one is the arm64 APK downloaded above
           for tag in $(gh release list --repo "$GITHUB_REPOSITORY" --limit 3 --json tagName --jq '.[].tagName'); do
+            if [ "$tag" = "$GITHUB_REF_NAME" ]; then continue; fi
             gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --dir repo --skip-existing
           done
           ls -la repo
