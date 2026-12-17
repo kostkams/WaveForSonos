@@ -87,6 +87,9 @@ test('errorText translates known native error codes and keeps other messages', (
   expect(errorText(coded('ERR_NO_AUDIO_STREAM'))).toBe('Für dieses Video ist kein abspielbarer Ton verfügbar.');
   useSettings.setState({ language: 'en' });
   expect(errorText(coded('ERR_NO_AUDIO_STREAM'))).toBe('No playable audio is available for this video.');
+  expect(errorText(coded('ERR_YOUTUBE_EXTRACTION'))).toBe(
+    'YouTube changed something and the video cannot be loaded. Please update the app.'
+  );
   expect(errorText(coded('ERR_NETWORK'))).toBe('raw native message');
   expect(errorText(coded('toString'))).toBe('raw native message');
   expect(errorText('plain')).toBe('plain');

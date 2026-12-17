@@ -140,7 +140,11 @@ object YouTubeRepository {
   }
 
   fun getVideoInfo(videoId: String): Map<String, Any?> = wrap {
-    val info = StreamInfo.getInfo(service, videoUrl(videoId))
+    val info = try {
+      StreamInfo.getInfo(service, videoUrl(videoId))
+    } catch (e: ExtractionException) {
+      return@wrap producerVideoInfo(videoId, e)
+    }
     rememberStreamInfo(videoId, info)
     val live = info.streamType == StreamType.LIVE_STREAM || info.streamType == StreamType.AUDIO_LIVE_STREAM
     mapOf(
@@ -154,6 +158,41 @@ object YouTubeRepository {
       "videoCount" to null,
       "url" to videoUrl(videoId)
     )
+  }
+
+  /** Video metadata from the fallback client, for videos NewPipe cannot open (e.g. "made for kids"). */
+  private fun producerVideoInfo(videoId: String, cause: Exception): Map<String, Any?> {
+    val d = producerFallback(videoId, cause).details
+    return mapOf(
+      "type" to "video",
+      "id" to videoId,
+      "title" to d.title,
+      "channel" to d.channel,
+      "durationSec" to if (d.live || d.durationSec <= 0) null else d.durationSec.toDouble(),
+      "thumbnail" to d.thumbnail,
+      "viewCount" to d.viewCount?.toDouble(),
+      "videoCount" to null,
+      "url" to videoUrl(videoId)
+    )
+  }
+
+  /**
+   * Asks [ProducerClient] after NewPipe failed with [cause]. If that fails too, [cause] is
+   * thrown: it describes the problem better than the fallback's error.
+   */
+  private fun producerFallback(videoId: String, cause: Exception): ProducerClient.Player {
+    if (cause is ReCaptchaException || cause is SignInConfirmNotBotException) throw cause
+    try {
+      val player = ProducerClient.fetch(videoId)
+      android.util.Log.i("SonosTubeYT", "$videoId: NewPipe failed (${cause.message}), using fallback client")
+      return player
+    } catch (e: ProducerClient.Unplayable) {
+      android.util.Log.w("SonosTubeYT", "$videoId: fallback client failed too: ${e.message}")
+      throw cause
+    } catch (e: IOException) {
+      android.util.Log.w("SonosTubeYT", "$videoId: fallback client failed too", e)
+      throw cause
+    }
   }
 
   fun videoUrl(videoId: String) = "https://www.youtube.com/watch?v=$videoId"
@@ -252,7 +291,11 @@ object YouTubeRepository {
     val info = if (!forceRefresh && cachedInfo != null && System.currentTimeMillis() - cachedInfo.first < 60_000) {
       cachedInfo.second
     } else {
-      StreamInfo.getInfo(service, videoUrl(videoId)).also { rememberStreamInfo(videoId, it) }
+      try {
+        StreamInfo.getInfo(service, videoUrl(videoId)).also { rememberStreamInfo(videoId, it) }
+      } catch (e: ExtractionException) {
+        return resolveViaProducer(videoId, e)
+      }
     }
     val durationMs = { itag: org.schabi.newpipe.extractor.services.youtube.ItagItem? ->
       if (info.duration > 0) info.duration * 1000 else (itag?.approxDurationMs ?: -1L)
@@ -260,7 +303,10 @@ object YouTubeRepository {
     val stream = pickAudioStream(info.audioStreams)
     if (stream == null) {
       val muxed = pickMuxedStream(info.videoStreams)
-        ?: throw YouTubeException("ERR_NO_AUDIO_STREAM", "No M4A/AAC audio stream available for $videoId")
+        ?: return resolveViaProducer(
+          videoId,
+          YouTubeException("ERR_NO_AUDIO_STREAM", "No M4A/AAC audio stream available for $videoId")
+        )
       val url = muxed.content
       android.util.Log.i("SonosTubeYT", "$videoId: no audio-only stream, using muxed itag ${muxed.itag}")
       return ResolvedAudio(
@@ -296,6 +342,25 @@ object YouTubeRepository {
     )
   }
 
+  private fun resolveViaProducer(videoId: String, cause: Exception): ResolvedAudio {
+    val player = producerFallback(videoId, cause)
+    val audio = player.audio
+      ?: throw YouTubeException("ERR_NO_AUDIO_STREAM", "No M4A/AAC audio stream available for $videoId")
+    return ResolvedAudio(
+      videoId = videoId,
+      url = audio.url,
+      contentLength = streamLength(audio.contentLength, audio.url),
+      itag = audio.itag,
+      userAgent = ProducerClient.USER_AGENT,
+      isWebClient = false,
+      initEnd = audio.initEnd,
+      indexStart = audio.indexStart,
+      indexEnd = audio.indexEnd,
+      durationMs = if (player.details.durationSec > 0) player.details.durationSec * 1000 else audio.approxDurationMs,
+      expiresAtMs = expiry(audio.url)
+    )
+  }
+
   /** Length from the itag info, else the `clen` URL parameter, else -1 (probed later by the proxy). */
   private fun streamLength(itagLength: Long?, url: String): Long {
     if (itagLength != null && itagLength > 0) return itagLength
@@ -306,7 +371,7 @@ object YouTubeRepository {
     ?: (System.currentTimeMillis() + 5 * 3600_000L)
 
   private fun isWebClient(url: String): Boolean = runCatching {
-    YoutubeParsingHelper.isWebStreamingUrl(url) || YoutubeParsingHelper.isWebEmbeddedPlayerStreamingUrl(url)
+    YoutubeParsingHelper.isWebStreamingUrl(url)
   }.getOrDefault(false)
 
   /** Progressive MP4 with an AAC track (itag 18 preferred, else the lowest resolution). */
@@ -341,8 +406,6 @@ object YouTubeRepository {
   /** User-Agent matching the client the stream URL was obtained for (as NewPipe's player does). */
   fun streamingUserAgent(url: String): String = runCatching {
     when {
-      YoutubeParsingHelper.isAndroidStreamingUrl(url) -> YoutubeParsingHelper.getAndroidUserAgent(null)
-      YoutubeParsingHelper.isIosStreamingUrl(url) -> YoutubeParsingHelper.getIosUserAgent(null)
       YoutubeParsingHelper.isVisionOsStreamingUrl(url) -> YoutubeParsingHelper.getVisionOsUserAgent(null)
       else -> OkHttpDownloader.USER_AGENT
     }

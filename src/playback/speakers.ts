@@ -273,6 +273,7 @@ const CODE_TEXT: Record<string, TranslationKey> = {
   ERR_YOUTUBE_UNAVAILABLE: 'error.unavailable',
   ERR_YOUTUBE_BOT_CHECK: 'error.botCheck',
   ERR_YOUTUBE_RECAPTCHA: 'error.botCheck',
+  ERR_YOUTUBE_EXTRACTION: 'error.extraction',
 };
 
 export function errorText(e: unknown): string {

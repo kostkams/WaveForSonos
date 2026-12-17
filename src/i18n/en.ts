@@ -231,6 +231,7 @@ export const en: Record<TranslationKey, string> = {
   'error.geoRestricted': 'This video is not available in your country.',
   'error.unavailable': 'This video is unavailable.',
   'error.botCheck': 'YouTube is blocking requests right now. Please try again later.',
+  'error.extraction': 'YouTube changed something and the video cannot be loaded. Please update the app.',
 
   // add-to-playlist sheet
   'add.title': 'Add to playlist',

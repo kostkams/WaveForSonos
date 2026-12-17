@@ -231,6 +231,7 @@ export const de = {
   'error.geoRestricted': 'Dieses Video ist in deinem Land nicht verfügbar.',
   'error.unavailable': 'Dieses Video ist nicht verfügbar.',
   'error.botCheck': 'YouTube blockiert gerade Anfragen. Bitte versuche es später noch einmal.',
+  'error.extraction': 'YouTube hat etwas geändert, das Video lässt sich nicht laden. Bitte aktualisiere die App.',
 
   // add-to-playlist sheet
   'add.title': 'Zu Playlist hinzufügen',

@@ -376,4 +376,46 @@ class PureLogicTest {
   }
 
   // endregion
+
+  // region fallback player client
+
+  @Test
+  fun producerClient_picksOriginalNonDrcM4a() {
+    val json = """
+      {"playabilityStatus":{"status":"OK"},
+       "videoDetails":{"title":"T","author":"A","lengthSeconds":"256","viewCount":"42",
+         "thumbnail":{"thumbnails":[{"url":"small","height":90},{"url":"mid","height":360},{"url":"big","height":720}]}},
+       "streamingData":{"adaptiveFormats":[
+         {"itag":137,"mimeType":"video/mp4; codecs=\"avc1\"","url":"v","bitrate":4000000},
+         {"itag":251,"mimeType":"audio/webm; codecs=\"opus\"","url":"o","bitrate":160000},
+         {"itag":139,"mimeType":"audio/mp4; codecs=\"mp4a.40.5\"","url":"low","bitrate":49000},
+         {"itag":140,"mimeType":"audio/mp4; codecs=\"mp4a.40.2\"","url":"drc","bitrate":130000,"isDrc":true},
+         {"itag":140,"mimeType":"audio/mp4; codecs=\"mp4a.40.2\"","bitrate":130000},
+         {"itag":140,"mimeType":"audio/mp4; codecs=\"mp4a.40.2\"","url":"good","bitrate":130000,
+          "contentLength":"4148316","approxDurationMs":"256255",
+          "initRange":{"start":"0","end":"722"},"indexRange":{"start":"723","end":"1066"}}
+       ]}}
+    """
+    val player = ProducerClient.parse(json)
+    assertEquals(ProducerClient.Details("T", "A", 256, false, "mid", 42), player.details)
+    assertEquals(ProducerClient.AudioFormat(140, "good", 4148316, 722, 723, 1066, 256255), player.audio)
+  }
+
+  @Test
+  fun producerClient_unplayableAndMissingAudio() {
+    try {
+      ProducerClient.parse("""{"playabilityStatus":{"status":"UNPLAYABLE","reason":"nope"}}""")
+      fail("expected Unplayable")
+    } catch (e: ProducerClient.Unplayable) {
+      assertEquals("UNPLAYABLE: nope", e.message)
+    }
+    try {
+      ProducerClient.parse("<html>")
+      fail("expected Unplayable")
+    } catch (_: ProducerClient.Unplayable) {
+    }
+    assertNull(ProducerClient.parse("""{"playabilityStatus":{"status":"OK"}}""").audio)
+  }
+
+  // endregion
 }

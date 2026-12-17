@@ -87,52 +87,48 @@ class OnlineSmokeTest {
     return frames
   }
 
-  /** Stops a stream copy after [limit] bytes. */
-  private class LimitedOutput(private val limit: Int) : java.io.ByteArrayOutputStream() {
-    override fun write(b: ByteArray, off: Int, len: Int) {
-      super.write(b, off, len)
-      if (size() >= limit) throw Limit()
-    }
-  }
-
-  private class Limit : RuntimeException()
-
+  /**
+   * "Made for kids" videos are UNPLAYABLE for NewPipe's client; the fallback client
+   * ([ProducerClient]) must deliver a plain audio-only M4A for them.
+   */
   @Test
-  fun madeForKidsVideoFallsBackToMuxedStream() {
+  fun madeForKidsVideoResolvesViaFallbackClient() {
     online()
     val id = "gfmmhVqW6kM"
     val audio = GoogleVideo.resolveWithLength(id)
-    println("kids: itag=${audio.itag} muxed=${audio.muxed} len=${audio.contentLength} durationMs=${audio.durationMs}")
-    assertTrue(audio.muxed)
+    println("kids: itag=${audio.itag} muxed=${audio.muxed} len=${audio.contentLength} durationMs=${audio.durationMs} index=${audio.indexStart}-${audio.indexEnd}")
+    assertTrue(!audio.muxed)
+    assertTrue(audio.itag == 140)
     assertTrue(audio.contentLength > 0)
+    assertTrue(audio.indexEnd > 0)
+    assertTrue(audio.durationMs > 60_000)
 
-    val t0 = System.currentTimeMillis()
-    val table = MuxedAudio.sampleTable(audio)
-    val lastSec = table.times.last().toDouble() / table.timescale
-    println("kids: ${table.count} audio samples, aac=${table.aac}, timescale=${table.timescale}, last=${"%.1f".format(lastSec)} s, first offset=${table.offsets.first()}, parse ${System.currentTimeMillis() - t0} ms")
-    assertTrue(table.count > 100)
-    assertTrue((1 until table.count).all { table.offsets[it] > table.offsets[it - 1] })
+    // A range from the middle of the file: URLs that need a PO token fail there with 403.
+    val mid = audio.contentLength / 2
+    assertTrue(GoogleVideo.readRange(id, mid, mid + 199_999).size == 200_000)
 
-    for (start in listOf(0.0, 60.0)) {
-      val out = LimitedOutput(300_000)
-      val t1 = System.currentTimeMillis()
-      try {
-        MuxedAudio.streamAdts(id, table, start, out)
-      } catch (_: Limit) {
-      }
-      val frames = assertAdts(out.toByteArray())
-      println("kids: start=$start -> ${out.size()} B ADTS, $frames frames, first sample ${table.indexAt(start)}, ${System.currentTimeMillis() - t1} ms")
-      assertTrue(out.size() >= 300_000)
-    }
+    @Suppress("UNCHECKED_CAST")
+    val info = YouTubeRepository.getVideoInfo(id)
+    println("kids info: $info")
+    assertTrue((info["title"] as String).isNotEmpty())
+    assertTrue((info["durationSec"] as Double) > 60)
+    assertTrue(info["thumbnail"] != null)
   }
 
   @Test
-  fun proxyServesMuxedVideoAsAdts() {
+  fun proxyServesKidsVideo() {
     online()
     val server = StreamProxyServer()
     val port = server.start(18081)
     try {
-      for (path in listOf("/stream/gfmmhVqW6kM.aac", "/stream/gfmmhVqW6kM.aac?start=60", "/stream/gfmmhVqW6kM.m4a")) {
+      val m4a = java.net.URL("http://127.0.0.1:$port/stream/gfmmhVqW6kM.m4a").openConnection() as java.net.HttpURLConnection
+      m4a.setRequestProperty("Range", "bytes=1000000-1099999")
+      println("kids m4a -> ${m4a.responseCode} ${m4a.contentType} ${m4a.getHeaderField("Content-Range")}")
+      assertTrue(m4a.responseCode == 206)
+      assertTrue(m4a.inputStream.use { it.readBytes() }.size == 100_000)
+      m4a.disconnect()
+
+      for (path in listOf("/stream/gfmmhVqW6kM.aac", "/stream/gfmmhVqW6kM.aac?start=60")) {
         val c = java.net.URL("http://127.0.0.1:$port$path").openConnection() as java.net.HttpURLConnection
         val code = c.responseCode
         val type = c.contentType
